@@ -1,14 +1,18 @@
 import * as clients from './clients.js';
 import * as settings from './settings.js';
 import * as stats from './stats.js';
-import { $, api, day, duration, h, money, setAccent, time } from './common.js';
+import { $, api, day, duration, h, money, plural, setAccent, time } from './common.js';
 
 const VIEWS = { stats, clients, settings };
-const SCALE = 1.7; // пикселей в минуте
+const SCALE = 1.2; // пикселей в минуте
 const STATUS = { booked: 'Ждём', done: 'Выполнено', no_show: 'Не приехал', cancelled: 'Отменена' };
 const SOURCE = { site: 'Сайт', telegram: 'Telegram', admin: 'По телефону' };
 let info;
 let current = null;
+let selectedId = null;
+let selectedShown = '';
+/** Есть ли место для карточки записи сбоку. На узком экране она открывается окном. */
+const wide = matchMedia('(min-width: 1200px)');
 let loadId = 0;
 
 const shift = (date, days) => {
@@ -18,6 +22,7 @@ const shift = (date, days) => {
 };
 
 let view = null;
+let routeId = 0;
 
 /** Открывает раздел из адреса: #stats, #clients/001234567 и так далее. */
 async function route() {
@@ -27,27 +32,35 @@ async function route() {
     history.replaceState(null, '', '#settings');
     return;
   }
+  const same = view === next;
+  const id = ++routeId;
   view = next;
-  scrollTo(0, 0);
+  if (!same || !wide.matches) scrollTo(0, 0);
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === `#${next}`) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   const other = $('view-other');
-  $('view-schedule').hidden = next !== 'schedule';
-  other.hidden = next === 'schedule';
+  const show = () => {
+    $('view-schedule').hidden = next !== 'schedule';
+    other.hidden = next === 'schedule';
+  };
   if (next === 'schedule') {
+    show();
     await load();
     if (current) showPanel();
     return;
   }
-  // Каждый раздел рисует в свой контейнер: поздний ответ не испортит другой раздел.
+  // Раздел сначала рисуется целиком и только потом заменяет прежний: страница не прыгает.
   const box = h('div');
-  other.replaceChildren(box);
   try {
-    await VIEWS[next].render(box, { info, param, refresh, fail });
-    showPanel();
+    await VIEWS[next].render(box, { info, param, refresh, fail, book: openAdd });
   } catch (error) { fail(error, box); }
+  if (id !== routeId || view !== next) return; // пока грузили, открыли другой раздел или вышли
+  other.replaceChildren(box);
+  show();
+  showPanel();
+  if (same) other.querySelector('tr [aria-current]')?.focus({ preventScroll: true });
 }
 
 function showPanel() {
@@ -58,7 +71,6 @@ function showPanel() {
 
 function fail(error, box) {
   if (error.status === 401) return showLogin();
-  showPanel();
   box.replaceChildren(h('p', { className: 'error', role: 'alert' }, error.message));
 }
 
@@ -71,6 +83,8 @@ async function refresh() {
 
 function showLogin() {
   current = null;
+  selectedId = null;
+  selectedShown = '';
   view = null;
   $('view-other').replaceChildren();
   document.querySelectorAll('dialog[open]').forEach((d) => d.close());
@@ -98,13 +112,20 @@ function render() {
   $('date-title').textContent = day(date);
   $('today').disabled = date === now.date;
   const active = bookings.filter((b) => b.status !== 'cancelled');
-  const sum = (list) => money(list.reduce((s, b) => s + b.price, 0), info.currency);
   const cancelled = bookings.length - active.length;
-  $('summary').replaceChildren(
-    h('span', {}, 'Записей ', h('b', {}, String(active.length))),
-    h('span', {}, 'Выполнено на ', h('b', {}, sum(active.filter((b) => b.status === 'done')))),
-    h('span', {}, 'Ещё ожидается ', h('b', {}, sum(active.filter((b) => b.status === 'booked')))),
-    cancelled ? h('span', {}, 'Отменено ', h('b', {}, String(cancelled))) : '');
+  const waiting = active.filter((b) => b.status === 'booked');
+  const count = (status) => active.filter((b) => b.status === status).length;
+  const total = active.filter((b) => b.status !== 'no_show').reduce((sum, b) => sum + b.price, 0);
+  $('summary').replaceChildren(...[
+    line('Ждём', plural(waiting.length, 'машину', 'машины', 'машин')),
+    line('Выполнено', String(count('done'))), line('Не приехали', String(count('no_show'))),
+    cancelled && line('Отменили', String(cancelled)),
+    line('Ожидаемая выручка', money(total, info.currency))].filter(Boolean));
+  if (!active.some((b) => b.id === selectedId)) {
+    const next = date === now.date ? waiting.find((b) => b.end_min > now.minutes) : null;
+    selectedId = (next ?? waiting[0] ?? active[0])?.id ?? null;
+  }
+  renderSelected(active);
 
   // График могли сократить уже после записи: такие машины всё равно показываем.
   const hours = (current.hours || active.length) && {
@@ -115,52 +136,85 @@ function render() {
   if (!hours) return $('schedule-grid').replaceChildren(h('p', { className: 'hint' }, 'Выходной. Записи на этот день закрыты.'));
   const top = (m) => `${(m - hours.open) * SCALE}px`;
   const height = `${(hours.close - hours.open) * SCALE}px`;
+  const showNow = date === now.date && now.minutes >= hours.open && now.minutes <= hours.close;
   const marks = [];
-  for (let t = hours.open; t < hours.close; t += 60) marks.push(h('span', { style: `top:${top(t)}` }, time(t)));
+  for (let t = hours.open; t <= hours.close; t += 60) {
+    // Метку часа рядом с текущим временем прячем, чтобы цифры не слиплись.
+    if (!showNow || Math.abs(t - now.minutes) > 14) marks.push(h('span', { style: `top:${top(t)}` }, time(t)));
+  }
+  if (showNow) marks.push(h('span', { className: 'now-label', style: `top:${top(now.minutes)}` }, time(now.minutes)));
+
+  const job = (b, attrs = {}, place = '') => h('button', {
+    className: `job ${b.status} ${b.end_min - b.start_min <= 30 && !place ? 'short' : ''}`,
+    'aria-pressed': String(wide.matches && b.id === selectedId),
+    'aria-label': `${time(b.start_min)}, ${b.car}, ${b.service_title}, бокс ${b.bay}, ${STATUS[b.status].toLowerCase()}`,
+    onclick: () => select(b), ...attrs,
+  }, h('span', {}, h('i', {}, time(b.start_min)), h('b', {}, b.car)),
+  h('small', {}, [b.service_title, place, !place && b.status !== 'booked' && STATUS[b.status].toLowerCase()].filter(Boolean).join(', ')));
 
   const column = (bay) => h('section', { 'aria-label': `Бокс ${bay}` },
     h('h2', {}, `Бокс ${bay}`),
     h('div', { className: 'lane', style: `height:${height};--hour:${60 * SCALE}px` },
-      date === now.date && now.minutes >= hours.open && now.minutes <= hours.close
-        && h('i', { className: 'now', style: `top:${top(now.minutes)}` }),
+      showNow && h('i', { className: 'now', style: `top:${top(now.minutes)}` }),
       active.filter((b) => b.bay === bay).map((b) =>
-        h('button', {
-          className: `job ${b.status}`,
-          style: `top:${top(b.start_min)};height:${(b.end_min - b.start_min) * SCALE - 3}px`,
-          onclick: () => showDetails(b),
-        }, h('b', {}, `${time(b.start_min)} ${b.car}`), h('small', {}, b.service_title),
-          b.status !== 'booked' && b.end_min - b.start_min > 30 && h('small', {}, STATUS[b.status])))));
+        job(b, { style: `top:${top(b.start_min)};height:${(b.end_min - b.start_min) * SCALE - 4}px` }))));
 
-  $('schedule-grid').replaceChildren(h('div', { className: 'schedule' },
-    h('div', { className: 'marks', style: `height:${height}` }, marks),
-    Array.from({ length: bays }, (_, i) => column(i + 1))));
+  // На телефоне вместо сетки показываем список: CSS оставляет видимым что-то одно.
+  const group = (title, list) => list.length > 0 && [h('h2', {}, title), list.map((b) => job(b, {}, `бокс ${b.bay}`))];
+  $('schedule-grid').replaceChildren(
+    h('div', { className: 'schedule' },
+      h('div', { className: 'marks', style: `height:${height}` }, marks),
+      Array.from({ length: bays }, (_, i) => column(i + 1))),
+    h('div', { className: 'agenda' },
+      active.length ? '' : h('p', { className: 'hint' }, 'Записей на этот день пока нет.'),
+      ...[group('Ждём', waiting), group('Завершены', active.filter((b) => b.status !== 'booked'))].filter(Boolean).flat(2)));
 }
 
-function showDetails(b) {
+const line = (label, value) => h('div', {}, h('dt', {}, label), h('dd', {}, value));
+
+function select(b) {
+  selectedId = b.id;
+  if (wide.matches) return render();
   const dialog = $('details');
+  dialog.replaceChildren(...details(b, () => dialog.close()),
+    h('button', { className: 'close', onclick: () => dialog.close() }, 'Закрыть'));
+  dialog.showModal();
+}
+
+function renderSelected(active) {
+  const b = wide.matches && active.find((x) => x.id === selectedId);
+  const box = $('selected');
+  box.hidden = !b;
+  // Расписание обновляется само. Карточку без изменений не трогаем, чтобы не сбить нажатие.
+  const shown = b ? JSON.stringify([b, info.currency]) : '';
+  if (shown === selectedShown) return;
+  selectedShown = shown;
+  box.replaceChildren(...(b ? details(b) : []));
+}
+
+function details(b, close = () => {}) {
   const error = h('p', { className: 'error', role: 'alert' });
   const set = (status, label, className = '') => h('button', { className, onclick: async () => {
     if (status === 'cancelled' && !confirm('Отменить запись? Вернуть её будет нельзя.')) return;
     try {
       await api(`/api/admin/bookings/${b.id}`, { method: 'PATCH', body: { status } });
-      dialog.close();
+      close();
       load();
     } catch (e) { error.textContent = e.message; }
   } }, label);
-  const line = (label, value) => h('div', {}, h('dt', {}, label), h('dd', {}, value));
-  dialog.replaceChildren(
-    h('h2', {}, b.car),
+  return [
+    h('span', { className: `badge ${b.status}` }, STATUS[b.status]),
+    h('h2', {}, h('a', { href: `#clients/${b.phone.slice(-9)}`, onclick: close }, b.name)),
+    h('p', { className: 'phone' }, h('a', { href: `tel:${b.phone}` }, b.phone)),
     h('dl', {},
-      line('Работа', b.service_title), line('Время', `${time(b.start_min)}–${time(b.end_min)}, бокс ${b.bay}`),
-      line('Клиент', h('a', { href: `#clients/${b.phone.slice(-9)}`, onclick: () => dialog.close() }, b.name)), line('Телефон', h('a', { href: `tel:${b.phone}` }, b.phone)),
-      line('Цена', money(b.price, info.currency)), line('Откуда', SOURCE[b.source]), line('Статус', STATUS[b.status])),
+      line('Машина', b.car), line('Работа', b.service_title), line('Время', `${time(b.start_min)}–${time(b.end_min)}`),
+      line('Место', `Бокс ${b.bay}`), line('Откуда', SOURCE[b.source]), line('К оплате', money(b.price, info.currency))),
     error,
     h('div', { className: 'actions' },
       b.status === 'booked'
-        ? [set('done', 'Выполнено', 'primary'), set('no_show', 'Не приехал'), set('cancelled', 'Отменить запись', 'danger')]
-        : set('booked', 'Вернуть в ожидание'),
-      h('button', { onclick: () => dialog.close() }, 'Закрыть')));
-  dialog.showModal();
+        ? [set('done', 'Выполнено', 'primary'), set('no_show', 'Не приехал'), set('cancelled', 'Отменить', 'danger')]
+        : set('booked', 'Вернуть в ожидание')),
+  ];
 }
 
 const addForm = $('add-form');
@@ -179,17 +233,19 @@ async function loadAddSlots() {
   } catch (e) { addError.textContent = e.message; }
 }
 
-$('add').addEventListener('click', async () => {
+async function openAdd(client = {}) {
   addForm.reset();
   addError.textContent = '';
   try { info = await api('/api/info'); } catch { /* оставляем прежний список дней */ }
   addForm.serviceId.replaceChildren(...info.services.map((s) => h('option', { value: s.id }, `${s.title}, ${duration(s.minutes)}`)));
   const days = info.days.filter((d) => d.open);
   addForm.date.replaceChildren(...days.map((d) =>
-    h('option', { value: d.date, selected: d.date === current.date }, day(d.date, { weekday: 'short', day: 'numeric', month: 'short' }))));
+    h('option', { value: d.date, selected: d.date === current?.date }, day(d.date, { weekday: 'short', day: 'numeric', month: 'short' }))));
+  for (const key of ['name', 'phone', 'car']) addForm[key].value = client[key] ?? '';
   $('add-dialog').showModal();
   loadAddSlots();
-});
+}
+$('add').addEventListener('click', () => openAdd());
 addForm.serviceId.addEventListener('change', loadAddSlots);
 addForm.date.addEventListener('change', loadAddSlots);
 addForm.querySelector('[data-close]').addEventListener('click', () => $('add-dialog').close());
@@ -200,7 +256,8 @@ addForm.addEventListener('submit', async (event) => {
   try {
     await api('/api/admin/bookings', { method: 'POST', body: { ...body, start: Number(body.start) } });
     $('add-dialog').close();
-    load(body.date);
+    await load(body.date);
+    if (view !== 'schedule') location.hash = '#schedule';
   } catch (e) {
     addError.textContent = e.message;
     if (e.status === 409) loadAddSlots();
@@ -225,6 +282,8 @@ $('login-form').addEventListener('submit', async (event) => {
     route();
   } catch (e) { error.textContent = e.message; }
 });
+
+wide.addEventListener('change', () => { if (view === 'schedule' && current) render(); });
 
 // Новые записи с сайта и из бота появляются сами.
 setInterval(() => { if (view === 'schedule' && !document.hidden) load(); }, 15_000);

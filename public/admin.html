@@ -7,11 +7,12 @@
   <title>Панель записи</title>
   <link rel="icon" href="/icon.svg">
   <script src="/theme.js"></script>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Sofia+Sans+Extra+Condensed:wght@700;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <main id="login" class="login" hidden>
+  <main id="login" class="login card" hidden>
+    <span class="logo"><i data-icon="garage"></i></span>
     <h1>Панель записи</h1>
     <form id="login-form">
       <label>Пароль <input name="password" type="password" autocomplete="current-password" required></label>
@@ -21,29 +22,40 @@
     </form>
   </main>
   <div id="panel" hidden>
-    <header class="top panel-top">
-      <a class="brand" href="/admin"><i class="logo"></i><span id="shop-name"></span></a>
+    <header class="side">
+      <a class="brand" href="/admin"><span class="logo"><i data-icon="garage"></i></span><span id="shop-name"></span></a>
       <nav aria-label="Разделы">
-        <a href="#schedule">Расписание</a>
-        <a href="#stats">Аналитика</a>
-        <a href="#clients">Клиенты</a>
-        <a href="#settings">Настройки</a>
+        <a href="#schedule"><i data-icon="calendar"></i><span>Расписание</span></a>
+        <a href="#stats"><i data-icon="chart"></i><span>Аналитика</span></a>
+        <a href="#clients"><i data-icon="users"></i><span>Клиенты</span></a>
+        <a href="#settings"><i data-icon="settings"></i><span>Настройки</span></a>
       </nav>
-      <p><button class="link" data-theme-toggle></button> <a href="/">Сайт для клиентов</a> <button class="link" id="logout">Выйти</button></p>
+      <div class="side-links">
+        <button data-theme-toggle><i data-icon="moon"></i><span></span></button>
+        <a href="/"><i data-icon="globe"></i><span>Открыть сайт</span></a>
+        <button id="logout"><i data-icon="logout"></i><span>Выйти</span></button>
+      </div>
     </header>
     <main class="board" id="view-schedule">
       <div class="toolbar">
         <h1 id="date-title"></h1>
         <div class="nav">
-          <button id="prev" aria-label="Предыдущий день">←</button>
-          <button id="today">Сегодня</button>
-          <button id="next" aria-label="Следующий день">→</button>
+          <div class="stepper">
+            <button id="prev" aria-label="Предыдущий день"><i data-icon="left"></i></button>
+            <button id="today">Сегодня</button>
+            <button id="next" aria-label="Следующий день"><i data-icon="right"></i></button>
+          </div>
           <button class="primary" id="add">Записать клиента</button>
         </div>
       </div>
-      <p id="summary" class="summary"></p>
       <p class="error" id="board-error" role="alert"></p>
-      <div id="schedule-grid"></div>
+      <div class="day">
+        <div id="schedule-grid" class="card"></div>
+        <aside class="day-side">
+          <section class="card" id="selected" aria-label="Выбранная запись" hidden></section>
+          <section class="card"><h2>За день</h2><dl id="summary"></dl></section>
+        </aside>
+      </div>
     </main>
     <main class="board" id="view-other" hidden></main>
   </div>

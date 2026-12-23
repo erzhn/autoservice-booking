@@ -10,7 +10,7 @@
   const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : system.matches);
   const label = () => {
     for (const button of document.querySelectorAll('[data-theme-toggle]')) {
-      button.textContent = isDark() ? 'Светлая тема' : 'Тёмная тема';
+      button.querySelector('span').textContent = isDark() ? 'Светлая тема' : 'Тёмная тема';
     }
   };
   document.addEventListener('DOMContentLoaded', label);

@@ -29,6 +29,16 @@ test('клиент записывается, видит запись и отме
   assert.equal((await fetch(`${base}/api/bookings/${'0'.repeat(32)}`)).status, 404);
 });
 
+test('число свободных окон совпадает со списком времени', async () => {
+  const days: any = await (await fetch(`${base}/api/days?service=tires`)).json();
+  assert.equal(days.length, 14);
+  const slots: any = await (await fetch(`${base}/api/slots?service=tires&date=${MONDAY}`)).json();
+  assert.equal(days[0].date, MONDAY);
+  assert.equal(days[0].free, slots.length);
+  assert.equal(days[6].free, 0); // воскресенье, выходной
+  assert.equal((await fetch(`${base}/api/days?service=nope`)).status, 400);
+});
+
 test('панель закрыта без входа', async () => {
   assert.equal((await fetch(`${base}/api/admin/day`)).status, 401);
   assert.equal((await send('/api/admin/bookings', request())).status, 401);

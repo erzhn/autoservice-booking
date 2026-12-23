@@ -1,4 +1,4 @@
-import { api, duration, h, time } from './common.js';
+import { api, duration, h, icon, time } from './common.js';
 
 const DAYS = [[1, 'Понедельник'], [2, 'Вторник'], [3, 'Среда'], [4, 'Четверг'], [5, 'Пятница'], [6, 'Суббота'], [0, 'Воскресенье']];
 const ACCENTS = { blue: 'Синий', green: 'Зелёный', brick: 'Кирпичный', plum: 'Сливовый' };
@@ -38,6 +38,13 @@ export async function render(box, { info, refresh }) {
       row: h('div', { className: 'hours' }, h('label', { className: 'check' }, works, title), range, off) };
   });
 
+  const status = h('p', { role: 'status', className: 'hint small' });
+  const touch = () => {
+    dirty = true;
+    status.className = 'hint small';
+    status.textContent = 'Есть несохранённые изменения';
+  };
+
   let services = [];
   const serviceList = h('div', { className: 'service-list' });
   function addService(s = { id: '', title: '', note: '', minutes: 60, price: 0 }) {
@@ -49,11 +56,11 @@ export async function render(box, { info, refresh }) {
       read: () => ({ id: s.id, title: title.value, note: note.value, minutes: Number(minutes.value), price: price.value === '' ? null : Number(price.value) }),
       row: h('div', { className: 'service-row' },
         field('Работа', title), field('Пояснение', note), field('Длительность', minutes), field(`Цена, ${info.currency}`, price),
-        h('button', { type: 'button', className: 'danger', onclick: () => {
+        h('button', { type: 'button', className: 'icon-button', 'aria-label': 'Убрать работу', title: 'Убрать работу', onclick: () => {
           services = services.filter((x) => x !== item);
           item.row.remove();
-          dirty = true;
-        } }, 'Убрать')),
+          touch();
+        } }, icon('trash'))),
     };
     services.push(item);
     serviceList.append(item.row);
@@ -61,17 +68,19 @@ export async function render(box, { info, refresh }) {
   }
   data.services.forEach((s) => addService(s));
 
-  const status = h('p', { role: 'status' });
   const button = h('button', { className: 'primary' }, 'Сохранить');
-  const form = h('form', { className: 'settings', noValidate: true, oninput: () => { dirty = true; status.textContent = ''; } },
-    h('section', {}, h('h2', {}, 'Сервис'),
-      h('div', { className: 'contacts' }, field('Название', name), field('Телефон', phone), field('Адрес', address), field('Сколько боксов', bays))),
-    h('section', {}, h('h2', {}, 'Цвет сайта'), accents),
-    h('section', {}, h('h2', {}, 'Часы работы'), hours.map((d) => d.row)),
-    h('section', {}, h('h2', {}, 'Работы и цены'),
-      h('p', { className: 'hint' }, 'Новые цены действуют для новых записей. В старых останется прежняя цена.'),
-      serviceList, h('button', { type: 'button', onclick: () => { dirty = true; addService().focus(); } }, 'Добавить работу')),
-    h('div', { className: 'savebar' }, button, status));
+  const form = h('form', { className: 'settings', noValidate: true, oninput: touch },
+    h('div', { className: 'toolbar' }, h('h1', {}, 'Настройки'), h('div', { className: 'nav' }, status, button)),
+    h('div', { className: 'columns' },
+      h('div', {},
+        h('section', { className: 'card' }, h('h2', {}, 'Сервис'), h('p', { className: 'hint small' }, 'Эти данные видят клиенты'),
+          h('div', { className: 'contacts' }, field('Название', name), field('Телефон', phone), field('Адрес', address), field('Сколько боксов', bays))),
+        h('section', { className: 'card' }, h('h2', {}, 'Работы и цены'),
+          h('p', { className: 'hint small' }, 'Новые цены действуют для новых записей. В старых останется прежняя цена.'),
+          serviceList, h('button', { type: 'button', className: 'add', onclick: () => { touch(); addService().focus(); } }, icon('plus'), 'Добавить работу'))),
+      h('div', {},
+        h('section', { className: 'card' }, h('h2', {}, 'Часы работы'), h('p', { className: 'hint small' }, 'В выходные записаться нельзя'), hours.map((d) => d.row)),
+        h('section', { className: 'card' }, h('h2', {}, 'Цвет сайта'), accents))));
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -86,7 +95,7 @@ export async function render(box, { info, refresh }) {
       dirty = false;
       await refresh();
       await render(box, { info, refresh }); // новым работам сервер выдал номера
-      const saved = box.querySelector('.savebar [role=status]');
+      const saved = box.querySelector('.toolbar [role=status]');
       saved.textContent = 'Сохранено. На сайте уже новые данные';
     } catch (error) {
       status.className = 'error';
@@ -95,5 +104,5 @@ export async function render(box, { info, refresh }) {
       button.disabled = false;
     }
   });
-  box.replaceChildren(h('div', { className: 'toolbar' }, h('h1', {}, 'Настройки')), form);
+  box.replaceChildren(form);
 }

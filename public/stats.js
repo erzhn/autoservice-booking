@@ -14,9 +14,11 @@ function ceiling(max) {
   return [1, 2, 4, 5, 6, 8, 10].map((n) => n * power).find((n) => n >= max);
 }
 
-/** Колонки с подсказкой. items: { label, axis, value }. */
+/** Колонки с подсказкой. items: { label, axis, value, partial }. partial: период ещё идёт. */
 function columns(items, { max, format, every = 1 }) {
   const tip = h('div', { className: 'tip', hidden: true });
+  const peak = Math.max(...items.map((i) => i.value ?? 0));
+  const top = peak > 0 ? items.findIndex((i) => i.value === peak) : -1;
   const plot = h('div', { className: 'plot' },
     [1, 0.5, 0].map((part) => h('span', { className: 'grid', style: `bottom:${part * 100}%` }, h('small', {}, format(max * part)))),
     h('div', { className: 'cols' }, items.map((item, i) =>
@@ -32,7 +34,8 @@ function columns(items, { max, format, every = 1 }) {
         },
         onpointerleave: () => { tip.hidden = true; },
       },
-      h('i', { style: `height:${((item.value ?? 0) / max) * 100}%` }),
+      h('i', { className: item.partial ? 'partial' : '', style: `height:${((item.value ?? 0) / max) * 100}%` },
+        i === top && h('b', { className: i < 2 ? 'start' : i > items.length - 3 ? 'end' : '' }, format(item.value))),
       i % every === 0 && h('small', {}, item.axis))), tip));
   return plot;
 }
@@ -48,20 +51,20 @@ function bars(items) {
   const max = Math.max(1, ...items.map((i) => i.value));
   if (!items.length) return h('p', { className: 'hint' }, 'За этот период данных нет.');
   return h('ul', { className: 'bars' }, items.map((item) => h('li', {},
-    h('span', {}, item.name), h('span', { className: 'value' }, item.text),
-    h('i', { style: `width:${(item.value / max) * 100}%` }))));
+    h('span', {}, item.name), h('span', { className: 'track' }, h('i', { style: `width:${(item.value / max) * 100}%` })),
+    h('span', { className: 'value' }, item.text))));
 }
 
 /** 13 недель показываем по неделям: 91 колонку не прочитать. */
 function revenueItems(daily) {
   if (daily.length <= 31) {
-    return daily.map((d) => ({ label: day(d.date), axis: short(d.date), value: d.revenue }));
+    return daily.map((d, i) => ({ label: day(d.date), axis: short(d.date), value: d.revenue, partial: i === daily.length - 1 }));
   }
   return Array.from({ length: daily.length / 7 }, (_, i) => {
     const week = daily.slice(i * 7, i * 7 + 7);
     return {
       label: `${short(week[0].date)} – ${short(week[6].date)}`, axis: short(week[0].date),
-      value: week.reduce((sum, d) => sum + d.revenue, 0),
+      value: week.reduce((sum, d) => sum + d.revenue, 0), partial: i === daily.length / 7 - 1,
     };
   });
 }
@@ -76,8 +79,8 @@ export async function render(box, { info, fail }) {
     const data = await api(`/api/admin/stats?days=${period}`);
     if (id !== request) return;
     const { current: now, previous: was } = data;
-    const tile = (label, format, key) => h('div', {},
-      h('span', {}, label), h('b', {}, format(now[key])), h('small', {}, `Периодом раньше: ${format(was[key])}`));
+    const tile = (label, format, key) => h('div', { className: 'card' },
+      h('span', {}, label), h('b', {}, format(now[key])), h('small', {}, `было ${format(was[key])}`));
     const items = revenueItems(data.daily);
     const card = (title, className, ...content) => h('section', { className: `card ${className}` }, h('h2', {}, title), ...content);
     body.replaceChildren(
@@ -85,13 +88,15 @@ export async function render(box, { info, fail }) {
         tile('Выручка', cash, 'revenue'), tile('Выполнено работ', String, 'done'), tile('Средний чек', cash, 'average'),
         tile('Загрузка боксов', percent, 'load'), tile('Не приехали', percent, 'noShow')),
       card(items.length === data.daily.length ? 'Выручка по дням' : 'Выручка по неделям', 'full',
+        h('p', { className: 'hint' }, 'Светлый столбец: период ещё не закончился'),
         columns(items, { max: ceiling(Math.max(...items.map((i) => i.value))), format: cash, every: Math.ceil(items.length / 7) }),
         table(['Период', 'Выручка'], items.map((i) => [i.label, cash(i.value)]))),
-      card('Что приносит деньги', '', bars(data.services.map((s) => ({ name: s.name, value: s.revenue, text: `${cash(s.revenue)}, работ: ${s.count}` })))),
+      card('Что приносит деньги', '', bars(data.services.map((s) => ({ name: s.name, value: s.revenue, text: cash(s.revenue) })))),
+      card('Сколько работ сделано', '', bars([...data.services].sort((a, b) => b.count - a.count).map((s) => ({ name: s.name, value: s.count, text: String(s.count) })))),
       card('Загрузка по дням недели', '',
         columns(data.weekdays.map((d) => ({ label: WEEKDAY[d.weekday], axis: WEEKDAY[d.weekday], value: d.open ? d.load : null })), { max: 1, format: percent }),
         table(['День', 'Загрузка'], data.weekdays.map((d) => [WEEKDAY[d.weekday], d.open ? percent(d.load) : 'Выходной']))),
-      card('Откуда записываются', 'full', bars(data.sources.map((s) => ({ name: SOURCE[s.name], value: s.count, text: String(s.count) })))));
+      card('Откуда записываются', '', bars(data.sources.map((s) => ({ name: SOURCE[s.name], value: s.count, text: String(s.count) })))));
   }
 
   const buttons = Object.entries(PERIODS).map(([days, label]) => h('button', {
@@ -103,5 +108,5 @@ export async function render(box, { info, fail }) {
     },
   }, label));
   await show();
-  box.replaceChildren(h('div', { className: 'toolbar' }, h('h1', {}, 'Аналитика'), h('div', { className: 'nav segmented' }, buttons)), body);
+  box.replaceChildren(h('div', { className: 'toolbar' }, h('h1', {}, 'Аналитика'), h('div', { className: 'segmented' }, buttons)), body);
 }

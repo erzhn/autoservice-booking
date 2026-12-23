@@ -197,6 +197,11 @@ export class Bookings {
     return result;
   }
 
+  /** Сколько свободных окон на каждый день для выбранной работы. */
+  freeByDay(serviceId: unknown): { date: string; free: number }[] {
+    return this.days().map(({ date }) => ({ date, free: this.slots(serviceId, date).length }));
+  }
+
   create(input: NewBooking, options: CreateOptions): Booking {
     const service = this.service(input.serviceId);
     const name = text(input.name, 'Укажите имя', 60);

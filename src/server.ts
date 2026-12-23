@@ -26,7 +26,6 @@ const PAGES: Record<string, [file: string, type: string]> = {
   '/stats.js': ['stats.js', 'text/javascript'],
   '/clients.js': ['clients.js', 'text/javascript'],
   '/settings.js': ['settings.js', 'text/javascript'],
-  '/logo.svg': ['logo.svg', 'image/svg+xml'],
   '/icon.svg': ['icon.svg', 'image/svg+xml'],
 };
 const PUBLIC = new URL('../public/', import.meta.url);
@@ -107,6 +106,7 @@ export function createApp(bookings: Bookings, options: ServerOptions) {
       const { name, address, phone, currency, accent, services } = shop;
       return { name, address, phone, currency, accent, services, live: bookings.live(), days: bookings.days(), demo: Boolean(options.demo) };
     }
+    if (key === 'GET /api/days') return bookings.freeByDay(url.searchParams.get('service'));
     if (key === 'GET /api/slots') {
       return bookings.slots(url.searchParams.get('service'), url.searchParams.get('date'));
     }

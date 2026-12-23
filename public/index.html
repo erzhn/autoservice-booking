@@ -7,47 +7,55 @@
   <meta name="description" content="Выберите работу и свободное время. Запись без звонка.">
   <link rel="icon" href="/icon.svg">
   <script src="/theme.js"></script>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Sofia+Sans+Extra+Condensed:wght@700;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <p class="demo-note" id="demo-note" hidden>Это демо с вымышленным автосервисом. Не вводите настоящие имя и телефон: их увидят другие посетители. Данные стираются каждый час. <a href="/admin">Панель владельца</a></p>
-  <div class="hero">
-    <header class="top">
-      <a class="brand" href="/"><i class="logo"></i><span id="shop-name"></span></a>
-      <p><span id="shop-address"></span> <a id="shop-phone"></a> <button class="link" data-theme-toggle></button></p>
-    </header>
-    <div class="intro" id="intro">
-      <div>
-        <h1>Запишите машину на ремонт</h1>
-        <p id="nearest"></p>
-      </div>
-      <div class="garage" id="garage"></div>
+  <header class="top">
+    <a class="brand" href="/"><span class="logo"><i data-icon="garage"></i></span><span id="shop-name"></span></a>
+    <div class="top-links">
+      <span class="address"><i data-icon="pin"></i><span id="shop-address"></span></span>
+      <a id="shop-phone"><i data-icon="phone"></i><span></span></a>
+      <button class="icon-button" data-theme-toggle><i data-icon="moon"></i><span class="sr-only"></span></button>
     </div>
+  </header>
+  <div class="hero" id="intro">
+    <div class="hero-text">
+      <h1>Запишите машину на ремонт</h1>
+      <p>Выберите работу, день и время. Подтверждать запись по телефону не нужно.</p>
+      <p class="nearest"><i data-icon="clock"></i><span id="nearest"></span></p>
+    </div>
+    <div class="garage" id="garage"></div>
   </div>
   <main class="layout" id="main">
-    <div>
-      <form id="form" novalidate>
-        <fieldset>
-          <legend>Что сделать</legend>
-          <div id="services" class="services"></div>
-        </fieldset>
-        <fieldset>
-          <legend>Когда приехать</legend>
-          <div id="days" class="days"></div>
-          <div id="slots" class="slots" aria-live="polite"></div>
-        </fieldset>
-        <fieldset class="contacts">
-          <legend>Кого ждать</legend>
+    <form id="form" novalidate>
+      <fieldset class="card">
+        <legend>Что сделать</legend>
+        <div id="services" class="services"></div>
+      </fieldset>
+      <fieldset class="card">
+        <legend>Когда приехать</legend>
+        <div id="days" class="days"></div>
+        <div id="slots" class="slots" aria-live="polite"></div>
+      </fieldset>
+      <fieldset class="card">
+        <legend>Кого ждать</legend>
+        <div class="contacts">
           <label>Имя <input name="name" autocomplete="given-name" maxlength="60" required></label>
           <label>Телефон <input name="phone" type="tel" autocomplete="tel" maxlength="24" required></label>
           <label class="wide">Машина и номер <input name="car" maxlength="80" placeholder="Toyota Camry, А000АА" required></label>
-        </fieldset>
-        <p class="error" id="error" role="alert"></p>
-        <button class="primary" id="submit">Записаться</button>
-      </form>
-    </div>
-    <aside class="ticket" id="ticket" aria-label="Ваша запись"></aside>
+        </div>
+      </fieldset>
+    </form>
+    <aside class="ticket card" aria-label="Ваша запись">
+      <h2>Ваша запись</h2>
+      <dl id="ticket"></dl>
+      <p class="total"><span>К оплате</span><b id="ticket-price"></b><small id="ticket-when"></small></p>
+      <p class="error" id="error" role="alert"></p>
+      <button class="primary" id="submit" form="form">Записаться</button>
+      <p class="hint">Оплата в сервисе после работы.</p>
+    </aside>
   </main>
   <script type="module" src="/site.js"></script>
 </body>
