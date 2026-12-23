@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: autoservice-booking
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/info
+    envVars:
+      - key: DEMO
+        value: "true"
+      - key: SECURE_COOKIE
+        value: "true"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: TIMEZONE
+        value: Europe/Moscow

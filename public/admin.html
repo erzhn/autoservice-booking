@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Панель записи</title>
+  <link rel="icon" href="/icon.svg">
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Sofia+Sans+Extra+Condensed:wght@700;800&display=swap">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main id="login" class="login" hidden>
+    <h1>Панель записи</h1>
+    <form id="login-form">
+      <label>Пароль <input name="password" type="password" autocomplete="current-password" required></label>
+      <p class="hint" id="demo-hint" hidden>Это демо. Пароль: demo</p>
+      <p class="error" role="alert"></p>
+      <button class="primary">Войти</button>
+    </form>
+  </main>
+  <div id="panel" hidden>
+    <header class="top panel-top">
+      <a class="brand" href="/admin"><i class="logo"></i><span id="shop-name"></span></a>
+      <nav aria-label="Разделы">
+        <a href="#schedule">Расписание</a>
+        <a href="#stats">Аналитика</a>
+        <a href="#clients">Клиенты</a>
+        <a href="#settings">Настройки</a>
+      </nav>
+      <p><button class="link" data-theme-toggle></button> <a href="/">Сайт для клиентов</a> <button class="link" id="logout">Выйти</button></p>
+    </header>
+    <main class="board" id="view-schedule">
+      <div class="toolbar">
+        <h1 id="date-title"></h1>
+        <div class="nav">
+          <button id="prev" aria-label="Предыдущий день">←</button>
+          <button id="today">Сегодня</button>
+          <button id="next" aria-label="Следующий день">→</button>
+          <button class="primary" id="add">Записать клиента</button>
+        </div>
+      </div>
+      <p id="summary" class="summary"></p>
+      <p class="error" id="board-error" role="alert"></p>
+      <div id="schedule-grid"></div>
+    </main>
+    <main class="board" id="view-other" hidden></main>
+  </div>
+  <dialog id="details" aria-label="Запись"></dialog>
+  <dialog id="add-dialog" aria-labelledby="add-title">
+    <form id="add-form">
+      <h2 id="add-title">Записать клиента</h2>
+      <label>Работа <select name="serviceId"></select></label>
+      <div class="pair">
+        <label>День <select name="date"></select></label>
+        <label>Время <select name="start" required></select></label>
+      </div>
+      <label>Имя <input name="name" maxlength="60" required></label>
+      <label>Телефон <input name="phone" type="tel" maxlength="24" required></label>
+      <label>Машина <input name="car" maxlength="80" required></label>
+      <p class="error" role="alert"></p>
+      <div class="actions"><button class="primary">Записать</button><button type="button" data-close>Закрыть</button></div>
+    </form>
+  </dialog>
+  <script type="module" src="/admin.js"></script>
+</body>
+</html>

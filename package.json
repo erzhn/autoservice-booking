@@ -1,0 +1,21 @@
+{
+  "name": "autoservice-booking",
+  "version": "1.0.0",
+  "description": "Онлайн-запись для автосервиса: сайт, панель владельца и Telegram-бот",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/main.ts",
+    "dev": "node --watch --env-file-if-exists=.env src/main.ts",
+    "demo": "node src/main.ts --demo",
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2"
+  }
+}
