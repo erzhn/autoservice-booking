@@ -24,11 +24,14 @@ const shift = (date, days) => {
 let view = null;
 let routeId = 0;
 
+/** Можно ли уйти из раздела: несохранённые настройки жалко терять. */
+const mayLeave = () => view !== 'settings' || !settings.unsaved() || confirm('Уйти без сохранения? Изменения пропадут.');
+
 /** Открывает раздел из адреса: #stats, #clients/001234567 и так далее. */
 async function route() {
   const [name, param] = location.hash.slice(1).split('/');
   const next = VIEWS[name] ? name : 'schedule';
-  if (view === 'settings' && next !== 'settings' && settings.unsaved() && !confirm('Уйти без сохранения? Изменения пропадут.')) {
+  if (next !== 'settings' && !mayLeave()) {
     history.replaceState(null, '', '#settings');
     return;
   }
@@ -148,7 +151,7 @@ function render() {
     className: `job ${b.status} ${b.end_min - b.start_min <= 30 && !place ? 'short' : ''}`,
     'aria-pressed': String(wide.matches && b.id === selectedId),
     'aria-label': `${time(b.start_min)}, ${b.car}, ${b.service_title}, бокс ${b.bay}, ${STATUS[b.status].toLowerCase()}`,
-    onclick: () => select(b), ...attrs,
+    'data-id': b.id, onclick: () => select(b), ...attrs,
   }, h('span', {}, h('i', {}, time(b.start_min)), h('b', {}, b.car)),
   h('small', {}, [b.service_title, place, !place && b.status !== 'booked' && STATUS[b.status].toLowerCase()].filter(Boolean).join(', ')));
 
@@ -161,6 +164,8 @@ function render() {
 
   // На телефоне вместо сетки показываем список: CSS оставляет видимым что-то одно.
   const group = (title, list) => list.length > 0 && [h('h2', {}, title), list.map((b) => job(b, {}, `бокс ${b.bay}`))];
+  const focused = document.activeElement.closest('#schedule-grid .job');
+  const place = focused?.closest('.agenda') ? '.agenda' : '.schedule';
   $('schedule-grid').replaceChildren(
     h('div', { className: 'schedule' },
       h('div', { className: 'marks', style: `height:${height}` }, marks),
@@ -168,6 +173,8 @@ function render() {
     h('div', { className: 'agenda' },
       active.length ? '' : h('p', { className: 'hint' }, 'Записей на этот день пока нет.'),
       ...[group('Ждём', waiting), group('Завершены', active.filter((b) => b.status !== 'booked'))].filter(Boolean).flat(2)));
+  // Кнопки созданы заново: возвращаем фокус на ту же запись, чтобы не сбить работу с клавиатуры.
+  if (focused) $('schedule-grid').querySelector(`${place} [data-id="${focused.dataset.id}"]`)?.focus({ preventScroll: true });
 }
 
 const line = (label, value) => h('div', {}, h('dt', {}, label), h('dd', {}, value));
@@ -253,6 +260,8 @@ addForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   addError.textContent = '';
   const body = Object.fromEntries(new FormData(addForm));
+  const submit = addForm.querySelector('.primary');
+  submit.disabled = true; // второй щелчок не должен создать вторую запись
   try {
     await api('/api/admin/bookings', { method: 'POST', body: { ...body, start: Number(body.start) } });
     $('add-dialog').close();
@@ -261,6 +270,8 @@ addForm.addEventListener('submit', async (event) => {
   } catch (e) {
     addError.textContent = e.message;
     if (e.status === 409) loadAddSlots();
+  } finally {
+    submit.disabled = false;
   }
 });
 
@@ -268,6 +279,7 @@ $('prev').addEventListener('click', () => load(shift(current.date, -1)));
 $('next').addEventListener('click', () => load(shift(current.date, 1)));
 $('today').addEventListener('click', () => load(current.now.date));
 $('logout').addEventListener('click', async () => {
+  if (!mayLeave()) return;
   try { await api('/api/admin/logout', { method: 'POST' }); showLogin(); }
   catch (e) { $('board-error').textContent = e.message; }
 });
@@ -282,6 +294,9 @@ $('login-form').addEventListener('submit', async (event) => {
     route();
   } catch (e) { error.textContent = e.message; }
 });
+
+// Закрытие вкладки, обновление страницы и «Открыть сайт»: вопрос задаёт сам браузер.
+addEventListener('beforeunload', (event) => { if (view === 'settings' && settings.unsaved()) event.preventDefault(); });
 
 wide.addEventListener('change', () => { if (view === 'schedule' && current) render(); });
 

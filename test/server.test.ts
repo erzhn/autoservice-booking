@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { get } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { resetDemo } from '../src/demo.ts';
@@ -69,10 +70,16 @@ test('владелец входит, ведёт записи и выходит',
   assert.equal((await fetch(`${base}/api/admin/day`, { headers: { cookie } })).status, 401);
 });
 
+/** fetch исправляет адрес сам, поэтому странные адреса отправляем напрямую. */
+const rawStatus = (path: string) => new Promise((resolve, reject) => {
+  get({ host: '127.0.0.1', port: (app.address() as AddressInfo).port, path }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject);
+});
+
 test('плохие запросы не роняют сервер', async () => {
   assert.equal((await fetch(`${base}/api/bookings`, { method: 'POST', body: '{}' })).status, 415);
   assert.equal((await fetch(`${base}/api/bookings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' })).status, 400);
   assert.equal((await fetch(`${base}/..%2fpackage.json`)).status, 404);
+  for (const path of ['//', '/\\', 'http://[']) assert.equal(await rawStatus(path), 404, path);
   assert.equal((await fetch(`${base}/`)).status, 200);
 });
 

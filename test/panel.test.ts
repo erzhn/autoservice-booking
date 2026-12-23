@@ -56,6 +56,19 @@ test('номера +7 и 8 это один клиент, поиск не зав�
   assert.equal(listClients(bookings, 'нет такого').total, 0);
 });
 
+test('поиск находит номер в любой записи: +7, 8 или часть', () => {
+  for (const phone of ['+7 000 123-45-67', '8 000 123-45-67', '000 123-45-67']) {
+    const { bookings } = setup();
+    bookings.create(request({ phone, name: 'Анна', car: 'Kia Rio' }), past);
+    bookings.create(request({ phone: '+7 555 999-88-77', name: 'Пётр', car: 'Lada Vesta', start: 720 }), past);
+    for (const query of ['+7 000 123-45-67', '80001234567', '8 (000) 123-45', '+7 000', '000 123', '45-67', 'анна kia', 'rio анна', 'анна 4567']) {
+      const { clients } = listClients(bookings, query);
+      assert.deepEqual(clients.map((c) => c.name), ['Анна'], `${phone}: ${query}`);
+    }
+    for (const query of ['8 000 123-45-68', 'анна vesta', '%']) assert.equal(listClients(bookings, query).total, 0, query);
+  }
+});
+
 test('заметка сохраняется, для чужого номера её не создать', () => {
   const { bookings } = setup();
   bookings.create(request(), past);
@@ -81,7 +94,7 @@ test('плохие настройки отклоняются', () => {
   const good = pickSettings(bookings.shop);
   const service = good.services[0]!;
   const bad: object[] = [
-    { name: '' }, { bays: 0 }, { bays: 1.5 }, { accent: 'red' }, { hours: [] }, { services: [] },
+    { name: '' }, { phone: 'позвоните' }, { phone: '+' }, { bays: 0 }, { bays: 1.5 }, { accent: 'red' }, { hours: [] }, { services: [] },
     { hours: Array(7).fill({ open: 600, close: 600 }) },
     { services: [{ ...service, price: -1 }] }, { services: [{ ...service, minutes: 45 }] }, { services: [service, service] },
   ];

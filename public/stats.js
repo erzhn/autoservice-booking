@@ -14,11 +14,14 @@ function ceiling(max) {
   return [1, 2, 4, 5, 6, 8, 10].map((n) => n * power).find((n) => n >= max);
 }
 
+const empty = () => h('p', { className: 'hint' }, 'За этот период данных нет.');
+
 /** Колонки с подсказкой. items: { label, axis, value, partial }. partial: период ещё идёт. */
 function columns(items, { max, format, every = 1 }) {
   const tip = h('div', { className: 'tip', hidden: true });
   const peak = Math.max(...items.map((i) => i.value ?? 0));
-  const top = peak > 0 ? items.findIndex((i) => i.value === peak) : -1;
+  if (peak <= 0) return empty();
+  const top = items.findIndex((i) => i.value === peak);
   const plot = h('div', { className: 'plot' },
     [1, 0.5, 0].map((part) => h('span', { className: 'grid', style: `bottom:${part * 100}%` }, h('small', {}, format(max * part)))),
     h('div', { className: 'cols' }, items.map((item, i) =>
@@ -49,7 +52,7 @@ const table = (head, rows) => h('details', {},
 /** Горизонтальные полосы: значение подписано у каждой. */
 function bars(items) {
   const max = Math.max(1, ...items.map((i) => i.value));
-  if (!items.length) return h('p', { className: 'hint' }, 'За этот период данных нет.');
+  if (!items.length) return empty();
   return h('ul', { className: 'bars' }, items.map((item) => h('li', {},
     h('span', {}, item.name), h('span', { className: 'track' }, h('i', { style: `width:${(item.value / max) * 100}%` })),
     h('span', { className: 'value' }, item.text))));
@@ -88,7 +91,7 @@ export async function render(box, { info, fail }) {
         tile('Выручка', cash, 'revenue'), tile('Выполнено работ', String, 'done'), tile('Средний чек', cash, 'average'),
         tile('Загрузка боксов', percent, 'load'), tile('Не приехали', percent, 'noShow')),
       card(items.length === data.daily.length ? 'Выручка по дням' : 'Выручка по неделям', 'full',
-        h('p', { className: 'hint' }, 'Светлый столбец: период ещё не закончился'),
+        items.some((i) => i.value > 0) && h('p', { className: 'hint' }, 'Светлый столбец: период ещё не закончился'),
         columns(items, { max: ceiling(Math.max(...items.map((i) => i.value))), format: cash, every: Math.ceil(items.length / 7) }),
         table(['Период', 'Выручка'], items.map((i) => [i.label, cash(i.value)]))),
       card('Что приносит деньги', '', bars(data.services.map((s) => ({ name: s.name, value: s.revenue, text: cash(s.revenue) })))),

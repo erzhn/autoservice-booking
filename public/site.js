@@ -76,7 +76,6 @@ const line = (label, value, empty) => h('div', {}, h('dt', {}, label), h('dd', {
 function renderTicket() {
   const s = state.service;
   const chosen = s && state.start !== null;
-  $('error').textContent = ''; // человек уже исправляет то, о чём мы предупредили
   $('ticket').replaceChildren(
     line('Работа', s?.title, 'Не выбрана'), line('День', state.date && day(state.date), 'Не выбран'),
     line('Время', chosen && `${time(state.start)}–${time(state.start + s.minutes)}`, 'Не выбрано'),
@@ -91,6 +90,9 @@ function renderTicket() {
 /** Ворота гаража: закрыты, если бокс занят или сервис не работает. */
 function renderHero() {
   const { open, bays, nearest, today } = info.live;
+  // Больше трёх боксов в один ряд не помещаются.
+  $('garage').classList.toggle('rows', bays.length > 3);
+  $('garage').style.setProperty('--per-row', String(Math.ceil(bays.length / 2)));
   $('garage').replaceChildren(...bays.map(({ busyUntil }, i) => {
     const free = open && busyUntil === null;
     const label = free ? 'Свободен' : open ? `Занят до ${time(busyUntil)}` : 'Закрыто';
@@ -129,10 +131,14 @@ function renderBooking(b, message = '') {
         try { renderBooking(await api(`/api/bookings/${b.token}/cancel`, { method: 'POST' })); }
         catch (e) { error.textContent = e.message; event.target.disabled = false; }
       } }, 'Отменить запись')));
+  document.body.classList.remove('loading'); // на скрытый заголовок фокус не встанет
   title.focus();
 }
 
-form.addEventListener('input', renderTicket);
+form.addEventListener('input', () => {
+  $('error').textContent = ''; // человек уже исправляет то, о чём мы предупредили
+  renderTicket();
+});
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const error = $('error');
@@ -171,12 +177,19 @@ try {
   $('shop-name').textContent = info.name;
   $('shop-address').textContent = info.address;
   $('shop-phone').querySelector('span').textContent = info.phone;
+  $('shop-phone').setAttribute('aria-label', `Позвонить: ${info.phone}`); // на телефоне виден только значок
   $('shop-phone').href = `tel:${info.phone.replace(/[^+\d]/g, '')}`;
   state.date = info.days.find((d) => d.open)?.date;
   renderServices();
   renderDays();
   loadSlots();
-  if (location.hash.length > 1) renderBooking(await api(`/api/bookings/${encodeURIComponent(location.hash.slice(1))}`));
+  if (location.hash.length > 1) {
+    const booking = await api(`/api/bookings/${encodeURIComponent(location.hash.slice(1))}`).catch((e) => {
+      throw e.status === 404 ? new Error('Запись не найдена. Проверьте, что ссылка скопирована целиком') : e;
+    });
+    renderBooking(booking);
+  }
 } catch (e) {
   $('error').textContent = e.message;
 }
+document.body.classList.remove('loading');

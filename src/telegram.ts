@@ -1,4 +1,5 @@
 import { BookingError, normalizePhone, type Booking, type BookingEvent, type Bookings } from './booking.ts';
+import { clean } from './errors.ts';
 import { formatDay, formatTime, isDate } from './time.ts';
 
 export type Api = (method: string, params: Record<string, unknown>) => Promise<any>;
@@ -23,8 +24,8 @@ export function telegramApi(token: string): Api {
       body: JSON.stringify(params),
       signal: AbortSignal.timeout(40_000),
     });
-    const body = (await response.json()) as { ok: boolean; result: unknown; description?: string };
-    if (!body.ok) throw new Error(`Telegram ${method}: ${body.description}`);
+    const body = (await response.json()) as { ok: boolean; result: unknown; description?: string; error_code?: number };
+    if (!body.ok) throw Object.assign(new Error(`Telegram ${method}: ${body.description}`), { code: body.error_code });
     return body.result;
   };
 }
@@ -32,11 +33,16 @@ export function telegramApi(token: string): Api {
 const rows = (buttons: Button[], perRow: number) =>
   Array.from({ length: Math.ceil(buttons.length / perRow) }, (_, i) => buttons.slice(i * perRow, (i + 1) * perRow));
 
+/** Имя в Telegram бывает любым. Из-за него клиент не должен остаться без записи. */
+const clientName = (name: unknown) =>
+  clean(String(name ?? '')).slice(0, 60).replace(/[\ud800-\udbff]$/, '').trim() || 'Клиент'; // не режем эмодзи пополам
+
 export class Bot {
   bookings: Bookings;
   api: Api;
   ownerChat: number | null;
   drafts = new Map<number, Draft>();
+  reminding = false;
 
   constructor(bookings: Bookings, api: Api, ownerChat: number | null = null) {
     this.bookings = bookings;
@@ -97,15 +103,16 @@ export class Bot {
       return this.send(chat, 'Какая у вас машина? Напишите марку, модель и номер.', { remove_keyboard: true });
     }
     const booking = this.bookings.create(
-      { ...draft, date: draft.date, start: draft.start, phone: draft.phone, name: message.from?.first_name || 'Клиент', car: text },
+      { ...draft, date: draft.date, start: draft.start, phone: draft.phone, name: clientName(message.from?.first_name), car: text },
       { source: 'telegram', chatId: chat },
     );
     this.drafts.delete(chat);
-    return this.send(chat, `Вы записаны.\n\n${this.describe(booking)}\n\nНапомню за два часа. Посмотреть или отменить: /my`);
+    const promise = booking.reminded ? '' : 'Напомню за два часа. '; // до визита меньше двух часов
+    return this.send(chat, `Вы записаны.\n\n${this.describe(booking)}\n\n${promise}Посмотреть или отменить: /my`);
   }
 
   private async onButton(chat: number, data: string) {
-    const [action, value = ''] = data.split(':');
+    const [action, value = '', minutes] = data.split(':');
     if (action === 'cancel') {
       const booking = this.bookings.upcomingForChat(chat).find((b) => String(b.id) === value);
       if (!booking) throw new BookingError('Запись не найдена', 404);
@@ -123,8 +130,12 @@ export class Bot {
       draft.date = value;
       return this.askTime(chat, draft);
     }
-    if (action === 'time' && draft.date) {
-      draft.start = Number(value);
+    if (action === 'time') {
+      // В кнопках прежней версии нет даты: показываем свежий список.
+      if (!isDate(value)) return draft.date ? this.askTime(chat, draft) : this.askDay(chat, draft);
+      draft.date = value;
+      draft.start = Number(minutes);
+      draft.phone = undefined;
       return this.send(chat, 'Оставьте телефон: нажмите кнопку или напишите номер.', {
         keyboard: [[{ text: 'Отправить мой номер', request_contact: true }]],
         resize_keyboard: true,
@@ -154,7 +165,7 @@ export class Bot {
     draft.phone = undefined;
     const slots = this.bookings.slots(draft.serviceId, draft.date);
     if (!slots.length) return this.askDay(chat, draft);
-    const buttons = slots.map((t) => ({ text: formatTime(t), callback_data: `time:${t}` }));
+    const buttons = slots.map((t) => ({ text: formatTime(t), callback_data: `time:${draft.date}:${t}` }));
     return this.send(chat, `Свободное время, ${formatDay(draft.date!)}`, { inline_keyboard: rows(buttons, 4) });
   }
 
@@ -169,10 +180,21 @@ export class Bot {
   }
 
   async sendReminders() {
-    for (const b of this.bookings.dueReminders()) {
-      this.bookings.markReminded(b.id);
-      await this.send(b.chat_id!, `Напоминаем: сегодня в ${formatTime(b.start_min)} ждём вас.\n\n${this.describe(b)}\n\nНе получается? Отмените: /my`)
-        .catch((error) => console.error('Напоминание не отправлено:', error.message));
+    if (this.reminding) return; // прошлая отправка ещё идёт
+    this.reminding = true;
+    try {
+      for (const b of this.bookings.dueReminders()) {
+        try {
+          await this.send(b.chat_id!, `Напоминаем: сегодня в ${formatTime(b.start_min)} ждём вас.\n\n${this.describe(b)}\n\nНе получается? Отмените: /my`);
+        } catch (error) {
+          console.error('Напоминание не отправлено:', (error as Error).message);
+          // Клиент заблокировал бота или чата нет: повторять бесполезно. Иначе попробуем через минуту.
+          if (![400, 403].includes((error as { code?: number }).code ?? 0)) continue;
+        }
+        this.bookings.markReminded(b.id);
+      }
+    } finally {
+      this.reminding = false;
     }
   }
 

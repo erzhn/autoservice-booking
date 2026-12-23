@@ -33,6 +33,7 @@ h1, h2, h3, legend, p, dl, dd, ul { margin: 0; }
 h1, h2, h3, legend, b, strong { font-weight: 600; }
 h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); line-height: 1.17; letter-spacing: -.015em; text-wrap: balance; }
 h1:focus { outline: none; }
+h1, h2, .hint { overflow-wrap: anywhere; }
 h2, legend { font-size: 1.5rem; line-height: 1.25; letter-spacing: -.01em; }
 h3 { font-size: 1.125rem; }
 a { color: var(--pen); }
@@ -71,6 +72,9 @@ dd.empty { color: var(--muted); font-weight: 400; }
 .logo .icon { width: 22px; height: 22px; }
 
 /* Сайт */
+/* Показываем страницу целиком, когда пришли данные, иначе она прыгает. Не дождались за 8 секунд: показываем как есть. */
+.loading > * { visibility: hidden; animation: show 0s 8s forwards; }
+@keyframes show { to { visibility: visible; } }
 .demo-note { padding: 10px 24px; background: var(--surface-2); text-align: center; font-size: .875rem; }
 .top, .hero, .layout { width: min(1200px, 100% - 48px); margin-inline: auto; }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 88px; }
@@ -86,6 +90,9 @@ dd.empty { color: var(--muted); font-weight: 400; }
 .hero .nearest { display: flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 22px; background: var(--yellow); color: var(--dark); font-size: .875rem; font-weight: 500; }
 .nearest .icon { width: 18px; height: 18px; }
 .garage { display: flex; justify-content: flex-end; gap: 20px; }
+.garage.rows { display: grid; grid-template-columns: repeat(var(--per-row), minmax(0, 1fr)); gap: 16px 20px; padding-top: 28px; }
+.garage.rows .bay { height: 104px; }
+.garage.rows .bay b { width: 56px; height: 56px; font-size: 2.5rem; }
 .door { flex: 1; min-width: 0; max-width: 204px; display: flex; flex-direction: column; justify-content: flex-end; }
 .door small { padding-bottom: 12px; font-size: .875rem; font-weight: 500; }
 .door small::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #ffffffa0; }
@@ -152,7 +159,7 @@ textarea { resize: vertical; }
 .ticket button { min-height: 48px; }
 .ticket .hint { font-size: .875rem; }
 
-.result { display: grid; justify-items: start; gap: 16px; width: min(600px, 100% - 32px); margin: 8px auto 64px; padding: 40px; box-shadow: 0 10px 30px #141a2412; }
+.result { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 16px; width: min(600px, 100% - 32px); margin: 8px auto 64px; padding: 40px; box-shadow: 0 10px 30px #141a2412; }
 .result .hint { margin-top: -8px; }
 .result dl, .result .visit, .result .small { width: 100%; }
 .result .small { margin-top: 0; padding-top: 20px; border-top: 1px solid var(--border); }
@@ -282,6 +289,8 @@ td small { display: block; color: var(--muted); font-size: .875rem; }
 .clients { margin-top: 8px; border-collapse: separate; border-spacing: 0 2px; }
 .clients th, .clients td { padding: 10px 14px; border: 0; }
 .clients :is(th, td):nth-child(n + 3) { text-align: right; white-space: nowrap; }
+.clients td:nth-child(-n + 2) { overflow-wrap: anywhere; }
+.clients td small { white-space: nowrap; }
 .clients tbody tr { position: relative; }
 .clients td:first-child { border-radius: 12px 0 0 12px; }
 .clients td:last-child { border-radius: 0 12px 12px 0; }
@@ -299,6 +308,7 @@ td small { display: block; color: var(--muted); font-size: .875rem; }
 .history { list-style: none; padding: 0; display: grid; gap: 14px; }
 .history li { display: flex; justify-content: space-between; gap: 12px; }
 .history li > span:last-child { text-align: right; white-space: nowrap; }
+.history li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .history b { display: block; font-weight: 500; }
 .history small { display: block; color: var(--muted); font-size: .875rem; }
 .history .done { color: var(--green); }
@@ -344,6 +354,7 @@ td small { display: block; color: var(--muted); font-size: .875rem; }
   .hero { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 32px; }
   .hero-text { padding: 32px 0 28px; }
   .garage { justify-content: flex-start; }
+  .garage.rows { padding-top: 0; }
   .bay { height: 120px; }
   .layout { display: block; width: 100%; padding: 24px 0 0; }
   #form { margin-inline: 24px; }
@@ -383,7 +394,9 @@ td small { display: block; color: var(--muted); font-size: .875rem; }
   .garage { gap: 12px; }
   .door small { padding-bottom: 8px; font-size: .75rem; }
   .bay { height: 84px; border-width: 6px; }
-  .bay b { width: 48px; height: 48px; font-size: 2rem; }
+  .garage.rows { gap: 12px; }
+  .garage.rows .bay { height: 72px; }
+  .bay b, .garage.rows .bay b { width: 48px; height: 48px; font-size: 2rem; }
   #form { gap: 16px; margin-inline: 16px; }
   .layout { padding-top: 16px; }
   fieldset.card, .card { padding: 16px; }
@@ -416,6 +429,11 @@ td small { display: block; color: var(--muted); font-size: .875rem; }
   .bars .track { grid-area: 2 / 1 / 3 / -1; }
   .clients :is(th, td):nth-child(4) { display: none; }
   .clients th, .clients td { padding: 10px 8px; }
+  /* Ширина колонок постоянная: одно длинное имя не должно сжимать остальные. */
+  .clients { table-layout: fixed; }
+  .clients th:first-child { width: 116px; }
+  .clients td:nth-child(2) { font-size: .875rem; }
+  .clients th:last-child { width: 78px; font-size: .75rem; }
   .service-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; }
   .service-row label:nth-child(1), .service-row label:nth-child(2) { grid-column: 1 / -1; grid-row: auto; }
   .hours .check { gap: 8px; }

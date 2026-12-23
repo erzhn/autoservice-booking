@@ -33,6 +33,15 @@ function parseService(value: any): Service {
   };
 }
 
+/** Номер показываем как написан, но по нему должно быть можно позвонить. */
+function parsePhone(value: unknown): string {
+  const phone = text(value, 'Укажите телефон', 24);
+  if (!/^[+\d\s().-]+$/.test(phone) || phone.replace(/\D/g, '').length < 5) {
+    throw new BookingError('Проверьте телефон: нужны цифры, например +7 000 000-00-00');
+  }
+  return phone;
+}
+
 export function parseSettings(input: Record<string, any>): Settings {
   if (!Array.isArray(input.hours) || input.hours.length !== 7) throw new BookingError('Проверьте часы работы');
   if (!Array.isArray(input.services) || !input.services.length) throw new BookingError('Нужна хотя бы одна работа');
@@ -43,7 +52,7 @@ export function parseSettings(input: Record<string, any>): Settings {
   return {
     name: text(input.name, 'Укажите название', 40),
     address: text(input.address, 'Укажите адрес', 120),
-    phone: text(input.phone, 'Укажите телефон', 24),
+    phone: parsePhone(input.phone),
     bays: whole(input.bays, 1, 6, 'Боксов может быть от 1 до 6'),
     accent: input.accent as Accent,
     hours: input.hours.map(parseHours),

@@ -69,3 +69,12 @@ test('демо-данные создаются в любой день недел
     assert.ok(bookings.day('2026-06-0' + (i === 7 ? 6 : i)).length > 0);
   }
 });
+
+test('невидимые символы не считаются именем и убираются из текста', () => {
+  const { bookings } = setup();
+  for (const name of ['\u200b', '\u202e \u0000', '\u3164']) {
+    assert.throws(() => bookings.create(request({ name }), { source: 'site' }), /Укажите имя/);
+  }
+  const b = bookings.create(request({ name: ' Ан\u200bна\n\tМария\u202e ' }), { source: 'site' });
+  assert.equal(b.name, 'Анна Мария');
+});

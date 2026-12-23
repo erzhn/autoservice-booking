@@ -28,14 +28,22 @@ const SELECT = `
 /** Клиенты не хранятся отдельно: они собираются из записей и не могут с ними разойтись. */
 const toClient = ({ latest, cars, ...row }: any): Client => ({ ...row, last: latest.slice(0, 10), cars: JSON.parse(cars) });
 
+/** Номер целиком или его часть. Код страны (+7 или 8) в записи и в поиске может отличаться. */
+function phoneMatches(client: Client, digits: string) {
+  const phone = client.phone.replace(/\D/g, '');
+  return phone.includes(digits) || client.key === digits.slice(-9)
+    || (/^[78]\d/.test(digits) && phone.replace(/^[78]/, '').startsWith(digits.slice(1)));
+}
+
 export function listClients(bookings: Bookings, query = ''): { total: number; clients: Client[] } {
   const all = bookings.db.prepare(`${SELECT} GROUP BY ${KEY} ORDER BY latest DESC`).all().map(toClient);
   // Фильтруем здесь: LIKE в SQLite различает регистр кириллицы.
   const words = query.trim().toLocaleLowerCase('ru');
   const digits = /^[+\d\s().-]+$/.test(words) ? words.replace(/\D/g, '') : '';
-  const found = words
-    ? all.filter((c) => (digits && c.phone.includes(digits)) || [c.name, ...c.cars].some((v) => v.toLocaleLowerCase('ru').includes(words)))
-    : all;
+  const found = all.filter((c) => {
+    const text = [c.name, ...c.cars, c.phone].join('\n').toLocaleLowerCase('ru');
+    return digits ? phoneMatches(c, digits) || text.includes(words) : words.split(/\s+/).every((word) => text.includes(word));
+  });
   return { total: found.length, clients: found.slice(0, 100) };
 }
 

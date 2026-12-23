@@ -97,7 +97,8 @@ export function createApp(bookings: Bookings, options: ServerOptions) {
 
   async function route(req: IncomingMessage, res: ServerResponse): Promise<unknown> {
     const { shop } = bookings; // настройки могли измениться
-    const url = new URL(req.url ?? '/', 'http://localhost');
+    const url = URL.parse(req.url ?? '/', 'http://localhost');
+    if (!url) throw new BookingError('Не найдено', 404);
     const path = url.pathname;
     const ip = clientIp(req.socket.remoteAddress ?? '', req.headers['x-forwarded-for']?.toString(), options.proxies ?? 0);
     const key = `${req.method} ${path}`;
