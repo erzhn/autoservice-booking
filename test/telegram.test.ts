@@ -73,6 +73,55 @@ test('чужую запись отменить нельзя, свою можно
   assert.match(t.last(999).text, /Клиент отменил/);
 });
 
+const cancelNotices = (t: ReturnType<typeof botSetup>) => t.sent.filter((m) => m.text.startsWith('Сервис отменил'));
+
+test('владелец отменил запись: клиент получает сообщение, владелец нет', async () => {
+  const t = botSetup();
+  await book(t);
+  const toOwner = t.sent.filter((m) => m.chat_id === 999).length;
+  t.bookings.setStatus(t.bookings.day(MONDAY)[0]!.id, 'cancelled');
+  assert.deepEqual(cancelNotices(t).map((m) => m.chat_id), [5]);
+  assert.match(t.last().text, /12:00[\s\S]*Kia Rio[\s\S]*\/start/);
+  assert.ok(t.last().text.includes(t.bookings.shop.phone));
+  assert.equal(t.sent.filter((m) => m.chat_id === 999).length, toOwner);
+});
+
+test('об отмене не пишем, если клиент отменил сам, записан не через бота, визит прошёл или статус другой', async () => {
+  const t = botSetup();
+  await book(t);
+  await t.press(`cancel:${t.bookings.day(MONDAY)[0]!.id}`);
+  t.bookings.setStatus(t.bookings.create(request({ start: 720 }), { source: 'site' }).id, 'cancelled');
+  await book(t, 780);
+  await book(t, 900);
+  const at = (start: number) => t.bookings.day(MONDAY).find((b) => b.start_min === start)!;
+  t.bookings.setStatus(at(780).id, 'done');
+  t.now.minutes = at(900).end_min;
+  t.bookings.setStatus(at(900).id, 'cancelled');
+  assert.equal(cancelNotices(t).length, 0);
+});
+
+test('сообщение об отмене повторяется после сбоя связи, но не дублируется', async () => {
+  const t = botSetup();
+  await book(t);
+  t.net.error = new Error('нет связи');
+  t.bookings.setStatus(t.bookings.day(MONDAY)[0]!.id, 'cancelled');
+  await t.bot.retryCancellations();
+  t.net.error = null;
+  assert.equal(cancelNotices(t).length, 0);
+  await Promise.all([t.bot.retryCancellations(), t.bot.retryCancellations()]);
+  await t.bot.retryCancellations();
+  assert.equal(cancelNotices(t).length, 1);
+});
+
+test('клиенту, который заблокировал бота, об отмене не повторяем', async () => {
+  const t = botSetup();
+  await book(t);
+  t.net.error = Object.assign(new Error('Forbidden'), { code: 403 });
+  t.bookings.setStatus(t.bookings.day(MONDAY)[0]!.id, 'cancelled');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(t.bot.unsent.size, 0);
+});
+
 test('напоминание приходит один раз, за два часа', async () => {
   const t = botSetup();
   await book(t);

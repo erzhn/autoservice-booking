@@ -33,6 +33,9 @@ export function telegramApi(token: string): Api {
 const rows = (buttons: Button[], perRow: number) =>
   Array.from({ length: Math.ceil(buttons.length / perRow) }, (_, i) => buttons.slice(i * perRow, (i + 1) * perRow));
 
+/** Клиент заблокировал бота или чата нет: повторять бесполезно. */
+const unreachable = (error: unknown) => [400, 403].includes((error as { code?: number }).code ?? 0);
+
 /** Имя в Telegram бывает любым. Из-за него клиент не должен остаться без записи. */
 const clientName = (name: unknown) =>
   clean(String(name ?? '')).slice(0, 60).replace(/[\ud800-\udbff]$/, '').trim() || 'Клиент'; // не режем эмодзи пополам
@@ -43,12 +46,15 @@ export class Bot {
   ownerChat: number | null;
   drafts = new Map<number, Draft>();
   reminding = false;
+  /** Отмены, о которых не удалось сообщить клиенту. Повторяем раз в минуту. */
+  unsent = new Set<Booking>();
 
   constructor(bookings: Bookings, api: Api, ownerChat: number | null = null) {
     this.bookings = bookings;
     this.api = api;
     this.ownerChat = ownerChat;
     bookings.onEvent((event) => {
+      if (event.type === 'cancelled_by_owner') return void this.notifyClient(event.booking);
       this.notifyOwner(event).catch((error) => console.error('Не удалось уведомить владельца:', error.message));
     });
   }
@@ -66,6 +72,22 @@ export class Bot {
     if (this.ownerChat === null || booking.source === 'admin') return;
     const title = type === 'created' ? 'Новая запись' : 'Клиент отменил запись';
     await this.send(this.ownerChat, `${title}\n\n${this.describe(booking)}\n${booking.name}, ${booking.phone}`);
+  }
+
+  private async notifyClient(b: Booking) {
+    this.unsent.delete(b);
+    // Прошедшие записи владелец отменяет, чтобы навести порядок: клиенту это знать не нужно.
+    if (b.chat_id === null || this.bookings.isOver(b)) return;
+    try {
+      await this.send(b.chat_id, `Сервис отменил вашу запись.\n\n${this.describe(b)}\n\nВыбрать другое время: /start\nТелефон сервиса: ${this.bookings.shop.phone}`);
+    } catch (error) {
+      console.error('Клиент не узнал об отмене:', (error as Error).message);
+      if (!unreachable(error)) this.unsent.add(b);
+    }
+  }
+
+  async retryCancellations() {
+    for (const b of [...this.unsent]) await this.notifyClient(b);
   }
 
   async handle(update: any): Promise<void> {
@@ -188,8 +210,7 @@ export class Bot {
           await this.send(b.chat_id!, `Напоминаем: сегодня в ${formatTime(b.start_min)} ждём вас.\n\n${this.describe(b)}\n\nНе получается? Отмените: /my`);
         } catch (error) {
           console.error('Напоминание не отправлено:', (error as Error).message);
-          // Клиент заблокировал бота или чата нет: повторять бесполезно. Иначе попробуем через минуту.
-          if (![400, 403].includes((error as { code?: number }).code ?? 0)) continue;
+          if (!unreachable(error)) continue; // попробуем через минуту
         }
         this.bookings.markReminded(b.id);
       }
@@ -199,7 +220,10 @@ export class Bot {
   }
 
   async run() {
-    setInterval(() => void this.sendReminders(), 60_000).unref();
+    setInterval(() => {
+      void this.sendReminders();
+      void this.retryCancellations();
+    }, 60_000).unref();
     let offset = 0;
     while (true) {
       try {

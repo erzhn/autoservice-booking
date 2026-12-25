@@ -45,7 +45,7 @@ export interface CreateOptions {
   allowPast?: boolean;
 }
 
-export type BookingEvent = { type: 'created' | 'cancelled_by_client'; booking: Booking };
+export type BookingEvent = { type: 'created' | 'cancelled_by_client' | 'cancelled_by_owner'; booking: Booking };
 
 export const REMIND_BEFORE = 120;
 
@@ -262,12 +262,23 @@ export class Bookings {
     if (minutesBetween(this.clock(), { date: current.date, minutes: current.start_min }) <= 0) {
       throw new BookingError('Время записи уже наступило. Позвоните в сервис', 409);
     }
-    const booking = this.setStatus(current.id, 'cancelled');
+    const booking = this.changeStatus(current.id, 'cancelled');
     this.emit({ type: 'cancelled_by_client', booking });
     return booking;
   }
 
+  /** Статус ставит владелец. */
   setStatus(id: number, status: unknown): Booking {
+    const booking = this.changeStatus(id, status);
+    if (booking.status === 'cancelled') this.emit({ type: 'cancelled_by_owner', booking });
+    return booking;
+  }
+
+  isOver(b: Booking): boolean {
+    return minutesBetween(this.clock(), { date: b.date, minutes: b.end_min }) <= 0;
+  }
+
+  private changeStatus(id: number, status: unknown): Booking {
     const current = this.db.prepare('SELECT * FROM bookings WHERE id = ?').get(id) as unknown as Booking | undefined;
     if (!current) throw new BookingError('Запись не найдена', 404);
     if (!TRANSITIONS[current.status].includes(status as Status)) {
